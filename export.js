@@ -177,6 +177,49 @@ ${marks}
     return { text: lines.map((l) => `${fmt(l.sec)} ${l.name}`).join('\n') + '\n', skipped: pl.skipped, count: pl.items.length };
   }
 
-  const api = { COLORS, colorById, place, edl, fcpxml, premiereXml, csv, chapters };
+  // Avid Media Composer: Marker window › Import Markers (tab-separated .txt)
+  const AVID = { Blue: 'blue', Cyan: 'cyan', Sky: 'cyan', Green: 'green', Mint: 'green', Yellow: 'yellow', Lemon: 'yellow', Sand: 'yellow', Cream: 'yellow',
+    Red: 'red', Rose: 'red', Cocoa: 'red', Pink: 'magenta', Purple: 'magenta', Fuchsia: 'magenta', Lavender: 'magenta' };
+  function avid(session, opts) {
+    const fps = session.fps; const pl = place(session, opts);
+    const t = (s) => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim();
+    const lines = pl.items.map(({ m, pos }) => [t(m.name) || 'Marker', T.framesToTC(pos, fps), 'V1', AVID[m.color] || 'red', t([m.name, m.note].filter(Boolean).join(' — ')), 1].join('\t'));
+    return { text: lines.join('\n') + '\n', skipped: pl.skipped, count: pl.items.length };
+  }
+
+  // SRT: each marker becomes a subtitle shown for 2 s (or until the next marker)
+  function srt(session, opts) {
+    const fps = session.fps; const pl = place(session, opts);
+    const ts = (sec) => { const ms = Math.max(0, Math.round(sec * 1000)); const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; };
+    const secs = pl.items.map(({ pos }) => T.framesToSeconds(pos - pl.start, fps));
+    const text = pl.items.map(({ m }, i) => {
+      const a = secs[i], b = Math.min(a + 2, i + 1 < secs.length ? Math.max(a + 0.04, secs[i + 1] - 0.04) : a + 2);
+      const l = (x) => String(x ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
+      return `${i + 1}\n${ts(a)} --> ${ts(b)}\n${l(m.name) || 'Marker'}${m.note ? '\n' + l(m.note) : ''}\n`;
+    }).join('\n');
+    return { text, skipped: pl.skipped, count: pl.items.length };
+  }
+
+  function rows(session, opts) {
+    const fps = session.fps; const pl = place(session, opts);
+    const clip = (id) => session.clips.find((x) => x.id === id);
+    const tl = (id) => { const c = clip(id); const t = c && session.timelines.find((x) => x.id === c.timelineId); return t ? t.name : ''; };
+    return { pl, list: pl.items.map(({ m, pos }, i) => ({ n: i + 1, name: m.name, tc: T.framesToTC(pos, fps), cam: T.framesToTC(m.tc, fps), color: colorById(m.color).it, note: m.note || '', clip: clip(m.clipId) ? clip(m.clipId).n : '', tl: tl(m.clipId) })) };
+  }
+  function tsv(session, opts) {
+    const { pl, list } = rows(session, opts);
+    const c = (s) => String(s ?? '').replace(/[\t\r\n]+/g, ' ');
+    const text = ['#\tNome\tTimecode\tTC camera\tColore\tNota\tClip\tTimeline', ...list.map((r) => [r.n, r.name, r.tc, r.cam, r.color, r.note, r.clip, r.tl].map(c).join('\t'))].join('\n') + '\n';
+    return { text, skipped: pl.skipped, count: pl.items.length };
+  }
+  function markdown(session, opts) {
+    const { pl, list } = rows(session, opts);
+    const c = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
+    const text = `# ${c(session.name)}\n\n${session.fps} fps · ${list.length} marker\n\n| # | Timecode | Marker | Colore | Nota |\n|---|---|---|---|---|\n` +
+      list.map((r) => `| ${r.n} | \`${r.tc}\` | **${c(r.name)}** | ${r.color} | ${c(r.note)} |`).join('\n') + '\n';
+    return { text, skipped: pl.skipped, count: pl.items.length };
+  }
+
+  const api = { COLORS, colorById, place, edl, fcpxml, premiereXml, csv, chapters, avid, srt, tsv, markdown };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EXP = api;
 })(typeof window !== 'undefined' ? window : globalThis);

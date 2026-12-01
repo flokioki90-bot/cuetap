@@ -124,7 +124,7 @@ function renderSession() {
   const s = cur(); if (!s) { view = { name: 'home' }; return render(); }
   wakeLock(true);
   const tabs = [['rec', '◉', 'Registra'], ['markers', '◆', 'Marker'], ['timelines', '▤', 'Timeline'], ['export', '⇪', 'Esporta']];
-  app.innerHTML = `<header class="bar"><button class="iconbtn" data-act="home" aria-label="Indietro">‹</button><h1 data-act="rename">${esc(s.name)}</h1><button class="iconbtn" data-act="sync" aria-label="Timecode">⏱</button></header>
+  app.innerHTML = `<header class="bar"><button class="iconbtn" data-act="home" aria-label="Indietro">‹</button><h1 data-act="rename">${esc(s.name)}</h1><button class="iconbtn" data-act="slate" aria-label="Slate a tutto schermo">⛶</button><button class="iconbtn" data-act="sync" aria-label="Timecode">⏱</button></header>
   <main id="main" style="${view.tab === 'rec' ? 'padding:0;overflow:hidden' : ''}"></main>
   <nav class="tabs">${tabs.map(([k, i, l]) => `<button data-act="tab" data-tab="${k}" class="${view.tab === k ? 'on' : ''}"><span>${i}</span>${l}</button>`).join('')}</nav>`;
   ({ rec: tabRec, markers: tabMarkers, timelines: tabTimelines, export: tabExport })[view.tab](s, $('#main'));
@@ -389,11 +389,13 @@ function editMarker(s, m, isNew = false) {
     <div class="field"><label>Nome</label><input id="mn" value="${esc(m.name)}"></div>
     <div class="field"><label>Timecode</label><input id="mt" class="mono" inputmode="numeric" value="${fmt(m.tc, s)}"></div>
     <div class="field"><label>Colore</label>${swatches(m.color)}</div>
-    <div class="field"><label>Nota</label><textarea id="mnote" rows="3" placeholder="Aggiungi una nota…">${esc(m.note)}</textarea></div>
+    <div class="field"><label>Nota</label><textarea id="mnote" rows="3" placeholder="Aggiungi una nota…">${esc(m.note)}</textarea>
+      ${SR ? `<button class="btn sm" id="mdict" style="margin-top:8px">🎤 Detta la nota</button>` : ''}</div>
     <button class="btn primary" id="msave">Salva</button>
     ${isNew ? '' : `<button class="btn danger" id="mdel" style="margin-top:10px">Elimina marker</button>`}`, (b) => {
     bindSwatches(b, (c) => (color = c));
-    if (!isNew && !m.note) setTimeout(() => $('#mnote', b).focus(), 280);
+    if (SR) $('#mdict', b).onclick = () => dictate($('#mnote', b), $('#mdict', b));
+    else if (!isNew && !m.note) setTimeout(() => $('#mnote', b).focus(), 280);
     $('#msave', b).onclick = () => {
       const f = TC.tcToFrames($('#mt', b).value, s.fps); if (f == null) return toast('Timecode non valido');
       m.name = $('#mn', b).value.trim() || 'Marker'; m.tc = f; m.color = color; m.note = $('#mnote', b).value.trim();
@@ -401,8 +403,61 @@ function editMarker(s, m, isNew = false) {
       save(); closeSheet();
     };
     if (!isNew) $('#mdel', b).onclick = () => { s.markers = s.markers.filter((x) => x !== m); save(); closeSheet(); };
-    return () => renderSession();
+    return () => { dictStop(); renderSession(); };
   });
+}
+
+// ----- voice dictation (Web Speech API; on iPhone it uses Apple's dictation) -----
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let dict = null;
+function dictStop() { if (dict) { try { dict.rec.stop(); } catch {} } }
+function dictate(ta, btn) {
+  if (dict) return dictStop();
+  const resumeClap = !!clap.ctl; if (resumeClap) clapOff(true); // the mic can't be shared on iOS
+  const rec = new SR(); rec.lang = 'it-IT'; rec.interimResults = true; rec.continuous = true;
+  const before = ta.value.trim(); let finalTxt = '';
+  dict = { rec };
+  btn.textContent = '⏹ Fine dettatura'; btn.classList.add('danger');
+  rec.onresult = (e) => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) finalTxt += t; else interim += t; }
+    ta.value = [before, (finalTxt + interim).trim()].filter(Boolean).join(' ');
+  };
+  rec.onerror = (e) => toast(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Dettatura non consentita: abilita Microfono e Riconoscimento vocale per Safari' : e.error === 'network' ? 'Dettatura non disponibile offline su questo iPhone: usa il 🎤 della tastiera' : 'Dettatura interrotta');
+  rec.onend = () => {
+    dict = null; if (btn.isConnected) { btn.textContent = '🎤 Detta la nota'; btn.classList.remove('danger'); }
+    if (resumeClap && clap.want) clapOn();
+  };
+  try { rec.start(); } catch { dict = null; toast('Dettatura non disponibile'); if (resumeClap) clapOn(); }
+}
+
+// ----- slate: full-screen timecode for the crew / to film at the head of a take -----
+function openSlate(s) {
+  const el = document.createElement('div'); el.className = 'slate';
+  el.innerHTML = `<button class="iconbtn sl-x" aria-label="Chiudi">✕</button>
+    <div class="sl-name">${esc(s.name)}</div>
+    <div class="sl-tc mono" id="sltc">--:--:--:--</div>
+    <div class="sl-meta"><span>${s.fps} fps</span><span>${MODES[s.clock.mode]}</span><span id="slrec"></span></div>
+    <div class="sl-last" id="sllast"></div>
+    <div class="sl-bar"><button class="btn" id="slmk">◆ Marker</button><button class="btn primary" id="slflash">⚡ Flash + marker</button></div>
+    <div class="sl-hint">Ruota l'iPhone in orizzontale per un timecode più grande. "Flash" fa lampeggiare lo schermo per un fotogramma: inquadrato dalla camera è un punto di sync visivo.</div>
+    <div class="sl-white"></div>`;
+  document.body.appendChild(el);
+  const tcEl = el.querySelector('#sltc'), recEl = el.querySelector('#slrec'), lastEl = el.querySelector('#sllast');
+  let raf, open = true;
+  const showLast = () => { const m = [...s.markers].sort((a, b) => b.created - a.created)[0]; lastEl.innerHTML = m ? `Ultimo: <b>${esc(m.name)}</b> <span class="mono">${fmt(m.tc, s)}</span>` : ''; };
+  const loop = () => { if (!open) return; tcEl.textContent = fmt(nowF(s), s); tcEl.classList.toggle('recording', !!s.recClipId); recEl.textContent = s.recClipId ? '● REC' : ''; raf = requestAnimationFrame(loop); };
+  loop(); showLast();
+  el.querySelector('.sl-x').onclick = () => { open = false; cancelAnimationFrame(raf); el.remove(); renderSession(); };
+  el.querySelector('#slmk').onclick = () => { addMarker(s, 'Marker', 'Blue', null, nowF(s)); showLast(); };
+  el.querySelector('#slflash').onclick = () => {
+    const w = el.querySelector('.sl-white');
+    requestAnimationFrame(() => {
+      w.style.display = 'block';
+      // the marker is stamped on the frame the white screen is actually displayed
+      requestAnimationFrame(() => { const tc = nowF(s); addMarker(s, 'Slate flash', 'Cream', null, tc); setTimeout(() => { w.style.display = 'none'; showLast(); }, Math.max(60, 2000 / TC.rate(s.fps).base)); });
+    });
+  };
 }
 
 // ----- tab: markers -----
@@ -463,7 +518,11 @@ function tabExport(s, main) {
       ${[['edl', '🎨', 'DaVinci Resolve', 'EDL marker · Timeline › Importa › Marker da EDL'],
          ['fcpxml', '🎬', 'Final Cut Pro', 'FCPXML · File › Importa › XML'],
          ['xml', '🟪', 'Premiere Pro', 'XML sequenza · File › Importa'],
+         ['avid', '🟦', 'Avid Media Composer', 'Elenco marker .txt · Finestra Marker › Importa marker'],
          ['csv', '📊', 'CSV / Excel', 'Elenco marker per fogli di calcolo'],
+         ['tsv', '📋', 'TSV', 'Da incollare in Numbers, Excel o Google Fogli'],
+         ['srt', '💬', 'Sottotitoli SRT', 'Ogni marker diventa un sottotitolo di 2 s'],
+         ['md', '📝', 'Markdown', 'Tabella leggibile per Notion, email, chat'],
          ['yt', '▶️', 'Capitoli YouTube', 'Da incollare nella descrizione'],
          ['json', '💾', 'Backup sessione', 'File .cuetap.json reimportabile']].map(([k, i, t, d]) => `<button class="it" style="width:100%;text-align:left" data-x="${k}"><span style="font-size:22px">${i}</span><div class="grow"><div class="t">${t}</div><div class="small muted">${d}</div></div><span class="chev">›</span></button>`).join('')}
     </div>
@@ -482,6 +541,10 @@ async function doExport(s, kind, main) {
   if (kind === 'fcpxml') { r = EXP.fcpxml(s, o); file = base + '_marker.fcpxml'; mime = 'application/xml'; }
   if (kind === 'xml') { r = EXP.premiereXml(s, o); file = base + '_marker.xml'; mime = 'application/xml'; }
   if (kind === 'csv') { r = EXP.csv(s, o); file = base + '_marker.csv'; mime = 'text/csv'; }
+  if (kind === 'avid') { r = EXP.avid(s, o); file = base + '_marker_avid.txt'; }
+  if (kind === 'tsv') { r = EXP.tsv(s, o); file = base + '_marker.tsv'; mime = 'text/tab-separated-values'; }
+  if (kind === 'srt') { r = EXP.srt(s, o); file = base + '_marker.srt'; }
+  if (kind === 'md') { r = EXP.markdown(s, o); file = base + '_marker.md'; mime = 'text/markdown'; }
   if (kind === 'yt') { r = EXP.chapters(s, o); file = base + '_capitoli.txt'; }
   if (kind === 'json') { r = { text: JSON.stringify({ app: 'cuetap', v: 1, session: s }, null, 2), count: s.markers.length, skipped: 0 }; file = base + '.cuetap.json'; mime = 'application/json'; }
   $('#xres', main).innerHTML = `<div class="lbl">Risultato</div><div class="card"><div class="small" style="margin-bottom:8px">✓ ${r.count} marker${r.skipped ? ` · <span style="color:var(--acc)">${r.skipped} esclusi (fuori dalle clip)</span>` : ''}</div>
@@ -590,6 +653,7 @@ document.addEventListener('click', async (e) => {
     case 'sync': openSync(s); break;
     case 'clap': clap.want && clap.ctl ? clapOff() : clapOn(); break;
     case 'clap-opts': openClap(); break;
+    case 'slate': openSlate(s); break;
     case 'rec': toggleRec(s); break;
     case 'undo': {
       const m = [...s.markers].sort((a, b) => b.created - a.created)[0]; if (!m) break;

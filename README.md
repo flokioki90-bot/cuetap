@@ -13,13 +13,15 @@ Segna i momenti importanti mentre giri: l'app tiene il timecode allineato alla c
      - Pensato per i display/OSD delle camere (font normali). I display a 7 segmenti di alcuni box TC possono essere letti peggio.
      - **Calibrazione latenza** (una volta per telefono+camera): la fotocamera dell'iPhone e il display della camera hanno un piccolo ritardo costante. Fai un ciak davanti alla camera e tocca un marker nello stesso istante; in Resolve guarda di quanti fotogrammi il marker è spostato rispetto al ciak e imposta quel valore in *Compensazione latenza* nello scanner.
    - **🎙 Ciack automatico**: nella schermata Registra tocca *🎙 Ciack* (ON = fucsia). Quando il microfono sente il colpo del ciack viene aggiunto un marker **Ciack** sull'istante del colpo (rilevamento al millisecondo, poi convertito in timecode). Il pulsante *⋯* apre livello microfono, sensibilità (Bassa/Media/Alta) e compensazione. Voce e musica vengono ignorate; colpi secchi forti (porte, oggetti che cadono) possono dare falsi positivi: si cancellano con Annulla. Funziona solo con l'app in primo piano; se torni da un'altra app e il pulsante mostra ⏸, toccalo per riattivare.
-3. **Registra**: premi ⏺ quando parte la camera, tocca i pulsanti colorati per i marker, ⏹ quando ti fermi. Il timecode viene preso nel momento in cui tocchi il pulsante.
+   - **⛶ Slate**: il pulsante in alto apre il timecode a tutto schermo, da mostrare alla troupe o da inquadrare con la camera (in orizzontale è più grande). *⚡ Flash + marker* fa lampeggiare lo schermo di bianco per un fotogramma e crea il marker "Slate flash" su quel fotogramma: un punto di sync visivo nel girato.
+3. **Registra**: premi ⏺ quando parte la camera, tocca i pulsanti colorati per i marker, ⏹ quando ti fermi. Il timecode viene preso nel momento in cui tocchi il pulsante. Nella nota di un marker, *🎤 Detta la nota* trascrive la voce (in alternativa c'è il microfono della tastiera iOS).
 4. **Timeline**: ogni clip finisce nella timeline attiva (es. "Primo tempo", "Intervista").
 5. **Esporta**:
    - **DaVinci Resolve** → `.edl` · in Resolve: tasto destro sulla timeline › *Timelines › Import › Timeline Markers from EDL*
    - **Final Cut Pro** → `.fcpxml` (progetto con i marker; il colore finisce nella nota)
    - **Premiere Pro** → `.xml` (sequenza con i marker)
-   - **CSV**, **Capitoli YouTube**, **Backup JSON** (reimportabile da Impostazioni)
+   - **Avid Media Composer** → `.txt` · finestra Marker › tasto destro › *Import Markers*
+   - **CSV**, **TSV**, **Sottotitoli SRT**, **Markdown**, **Capitoli YouTube**, **Backup JSON** (reimportabile da Impostazioni)
 
 **Posizione dei marker** nell'export:
 - *Clip in sequenza*: clip una dopo l'altra senza spazi da Start TC (01:00:00:00).

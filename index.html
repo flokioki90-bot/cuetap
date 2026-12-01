@@ -121,6 +121,19 @@ pre.out{background:var(--bg);border:1px solid var(--line);border-radius:10px;pad
 .banner{background:#3a2a06;border:1px solid #6b4d0a;color:#ffd27a;border-radius:12px;padding:10px 12px;font-size:13px;display:flex;gap:8px;align-items:center}
 .logo{width:30px;height:30px;border-radius:8px;flex:none}
 
+/* slate */
+.slate{position:fixed;inset:0;z-index:70;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:calc(var(--safe-t) + 50px) 16px calc(var(--safe-b) + 16px);text-align:center}
+.sl-x{position:absolute;top:calc(var(--safe-t) + 8px);right:12px;color:#fff;background:#fff2}
+.sl-name{font-size:18px;color:var(--tx2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sl-tc{font-size:min(14vw,32vh);white-space:nowrap;font-weight:700;line-height:1;letter-spacing:-.03em;color:#fff}
+.sl-tc.recording{color:var(--rec)}
+.sl-meta{display:flex;gap:14px;color:var(--tx2);font-size:15px}.sl-meta #slrec{color:var(--rec);font-weight:700}
+.sl-last{font-size:15px;color:var(--tx2);min-height:20px}
+.sl-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:460px;margin-top:8px}
+.sl-hint{font-size:12px;color:var(--tx3);max-width:460px}
+.sl-white{display:none;position:fixed;inset:0;background:#fff;z-index:2}
+@media (orientation:landscape) and (max-height:500px){.sl-hint{display:none}.slate{gap:4px;padding-top:calc(var(--safe-t) + 8px)}}
+
 /* timecode scanner */
 .scan{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column}
 .scan video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
