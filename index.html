@@ -83,6 +83,15 @@ nav.tabs button.on{color:var(--acc)}
 .side button:disabled{opacity:.35}
 .tlchip{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;color:var(--tx2)}
 .tlchip b{color:var(--tx)}
+.chips{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.clapchip{font-size:13px;padding:5px 10px;border-radius:99px;background:var(--bg3);color:var(--tx2);border:1px solid var(--line)}
+.clapchip.on{background:#d63cc9;color:#fff;border-color:transparent}
+.clapchip.warn{background:var(--acc);color:#1a1200;border-color:transparent}
+.clapchip.hit{animation:pop .5s}
+@keyframes pop{0%{transform:scale(1.25);box-shadow:0 0 0 6px #d63cc988}100%{transform:none;box-shadow:none}}
+.clapmeter{position:relative;height:12px;background:var(--bg3);border-radius:6px;overflow:hidden}
+.clapmeter i{position:absolute;left:0;top:0;bottom:0;background:var(--ok);transition:width .08s}
+.clapmeter b{position:absolute;top:0;bottom:0;width:2px;background:var(--rec)}
 
 /* toast */
 #toast{position:fixed;left:50%;bottom:calc(var(--safe-b) + 196px);transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;background:#2a2f37;border:1px solid #3a414c;border-radius:14px;padding:10px 12px 10px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 10px 30px #0008;transition:all .2s;max-width:calc(100% - 32px);z-index:40;font-size:14px}
@@ -132,6 +141,7 @@ pre.out{background:var(--bg);border:1px solid var(--line);border-radius:10px;pad
 <script src="tc.js"></script>
 <script src="export.js"></script>
 <script src="scanner.js"></script>
+<script src="clap.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

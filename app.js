@@ -101,7 +101,7 @@ function render() {
 const LOGO = `<svg class="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#ffb020"/><path d="M20 14h24v36l-12-9-12 9z" fill="#1a1200"/><circle cx="32" cy="28" r="5" fill="#ffb020"/></svg>`;
 
 function renderHome() {
-  wakeLock(false);
+  wakeLock(false); clapOff();
   const list = S.sessions.map((s) => {
     const d = new Date(s.created);
     return `<button class="card row" style="width:100%;text-align:left" data-act="open" data-id="${s.id}">
@@ -147,7 +147,8 @@ function tabRec(s, main) {
     ${!s.synced ? `<button class="banner" data-act="sync">⚠️ <span style="flex:1;text-align:left">Timecode non sincronizzato con la camera. Tocca per sincronizzare.</span></button>` : ''}
     <div class="tcbox" data-act="sync"><div class="tc mono ${recOn ? 'recording' : ''}" id="tc">--:--:--:--</div>
       <div class="tcmeta"><span class="pill">${s.fps} fps</span><span class="pill">${MODES[s.clock.mode]}</span>${recOn ? `<span class="pill on" id="recdur">● REC</span>` : ''}</div></div>
-    <button class="tlchip" data-act="pick-tl">Timeline attiva: <b>${esc(tl ? tl.name : '—')}</b> ▾</button>
+    <div class="chips"><button class="tlchip" data-act="pick-tl">Timeline: <b>${esc(tl ? tl.name : '—')}</b> ▾</button>
+      <button class="clapchip ${clap.want ? (clap.ctl ? 'on' : 'warn') : ''}" id="clapchip" data-act="clap">🎙 Ciack ${clap.want ? (clap.ctl ? 'ON' : '⏸') : 'OFF'}</button><button class="iconbtn" data-act="clap-opts" aria-label="Opzioni ciack" style="width:30px;height:30px;font-size:16px">⋯</button></div>
     <div class="pages" id="pages">${pages}</div>
     ${P.pages.length > 1 ? `<div class="pdots">${P.pages.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
     <div class="recbar">
@@ -179,8 +180,8 @@ function addMarker(s, name, color, btn, tc = nowF(s)) {
     btn.classList.remove('hit'); void btn.offsetWidth; btn.classList.add('hit');
     const k = name + '|' + color, n = s.markers.filter((x) => x.name + '|' + x.color === k).length;
     let cnt = btn.querySelector('.cnt'); if (!cnt) { cnt = document.createElement('span'); cnt.className = 'cnt'; btn.prepend(cnt); } cnt.textContent = n;
-    document.querySelectorAll('[data-act="undo"],[data-act="note-last"]').forEach((x) => (x.disabled = false));
   }
+  document.querySelectorAll('[data-act="undo"],[data-act="note-last"]').forEach((x) => (x.disabled = false));
   const hint = s.clock.mode === 'recrun' && !s.recClipId ? ' <span class="muted">(fuori clip)</span>' : '';
   toast(`<b>${esc(name)}</b> · <span class="mono">${fmt(tc, s)}</span>${hint}`, [{ label: 'Nota', fn: () => editMarker(s, m) }]);
 }
@@ -214,6 +215,89 @@ function tick() {
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
+
+// ----- clap (ciack) detection -----
+const clap = { want: false, ctl: null, starting: false, lv: null, last: null };
+const clapCfg = () => (S.settings.clap = S.settings.clap || { sens: 'med', comp: 0 });
+function clapChip() {
+  const c = document.getElementById('clapchip'); if (!c) return;
+  c.className = 'clapchip ' + (clap.want ? (clap.ctl ? 'on' : 'warn') : '');
+  c.textContent = '🎙 Ciack ' + (clap.want ? (clap.ctl ? 'ON' : '⏸') : 'OFF');
+  if (typeof clapSheetUpd === 'function') clapSheetUpd();
+}
+let clapSheetUpd = null;
+async function clapOn() {
+  clap.want = true; if (clap.ctl || clap.starting) return clapChip();
+  clap.starting = true;
+  try {
+    clap.ctl = await CLAP.start({
+      sens: clapCfg().sens,
+      onClap: (wall, info) => {
+        const s = cur(); if (!s || view.name !== 'session') return;
+        const r = TC.rate(s.fps), fd = 1000 * r.den / r.num;
+        const tc = TC.nowFrames(s.clock, s.fps, wall + (clapCfg().comp || 0) * fd);
+        clap.last = { tc, fps: s.fps, snr: info.snrDb };
+        addMarker(s, 'Ciack', 'Fuchsia', null, tc);
+        const c = document.getElementById('clapchip'); if (c) { c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); }
+        if (clapSheetUpd) clapSheetUpd();
+      },
+      onLevel: (m) => { clap.lv = m; if (clapSheetUpd) clapSheetUpd(true); },
+      onState: (st) => { if (st === 'ended' || st === 'closed' || st === 'interrupted') { if (clap.ctl) { clap.ctl.stop(); clap.ctl = null; } clapChip(); } },
+    });
+  } catch (e) {
+    clap.want = false;
+    toast(e && e.name === 'NotAllowedError' ? 'Microfono non consentito: abilitalo in Impostazioni › Safari › Microfono' : 'Microfono non disponibile');
+  }
+  clap.starting = false; clapChip();
+}
+function clapOff(keepWant = false) {
+  if (clap.ctl) { clap.ctl.stop(); clap.ctl = null; }
+  if (!keepWant) clap.want = false; clapChip();
+}
+// iOS stops the mic in background: pause and resume when back (if it fails, the chip shows ⏸ → tap to resume)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { if (clap.ctl) clapOff(true); }
+  else if (clap.want && view.name === 'session') clapOn();
+});
+function openClap() {
+  const cfg = clapCfg();
+  openSheet('Rilevamento ciack', `
+    <p class="small muted" style="margin-top:0">Quando il microfono sente il colpo del ciack aggiunge un marker <b>Ciack</b> sull'istante esatto del colpo (precisione al millisecondo, convertita in timecode).</p>
+    <button class="btn" id="cton"></button>
+    <div class="lbl">Livello microfono</div>
+    <div class="clapmeter"><i id="cmlv"></i><b id="cmthr"></b></div>
+    <p class="tiny muted" id="cmtx" style="margin:6px 0 0">—</p>
+    <div class="lbl">Sensibilità</div>
+    <div class="seg" id="csens">${[['low', 'Bassa'], ['med', 'Media'], ['high', 'Alta']].map(([k, l]) => `<button data-s="${k}" class="${cfg.sens === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <p class="tiny muted">Bassa: solo colpi forti e vicini. Alta: anche ciack lontani, più rischio di falsi positivi (porte, oggetti che cadono).</p>
+    <div class="lbl">Compensazione</div>
+    <div class="row"><button class="btn sm" id="cminus">− ½ f</button><div class="mono" id="ccv" style="flex:1;text-align:center"></div><button class="btn sm" id="cplus">+ ½ f</button></div>
+    <p class="tiny muted">Normalmente 0. Se in montaggio il marker risulta spostato rispetto al colpo, correggi qui.</p>
+    <p class="small" id="clast" style="margin-top:14px"></p>
+    <p class="tiny muted">Funziona con l'app aperta in primo piano. Con il microfono attivo l'audio dell'iPhone (beep) può uscire più basso.</p>`, (b) => {
+    const showComp = () => { $('#ccv', b).textContent = `${cfg.comp > 0 ? '+' : ''}${cfg.comp || 0} f`; };
+    clapSheetUpd = (levelOnly) => {
+      if (!$('#cton', b)) { clapSheetUpd = null; return; } // sheet replaced by another one
+      const m = clap.lv, on = !!clap.ctl;
+      if (!levelOnly) {
+        const t = $('#cton', b); t.className = 'btn ' + (on ? 'danger' : 'primary'); t.textContent = clap.starting ? 'Avvio…' : on ? '⏹ Smetti di ascoltare' : '🎙 Ascolta il ciack';
+        $('#clast', b).innerHTML = clap.last ? `Ultimo ciack: <span class="mono">${TC.framesToTC(clap.last.tc, clap.last.fps)}</span> <span class="muted">(${Math.round(clap.last.snr)} dB sopra il fondo)</span>` : '';
+      }
+      const pc = (d) => Math.max(0, Math.min(100, (d + 70) / 70 * 100));
+      $('#cmlv', b).style.width = on && m ? pc(m.lv) + '%' : '0';
+      $('#cmthr', b).style.left = on && m ? pc(m.thr) + '%' : '-10px';
+      $('#cmtx', b).textContent = on ? (m ? `Fondo ${Math.round(m.bg)} dB · soglia ${Math.round(m.thr)} dB` : 'In ascolto…') : 'Microfono spento';
+    };
+    $('#cton', b).onclick = () => (clap.ctl ? clapOff() : clapOn());
+    b.querySelectorAll('[data-s]').forEach((x) => x.onclick = () => {
+      cfg.sens = x.dataset.s; save(); b.querySelectorAll('[data-s]').forEach((y) => y.classList.toggle('on', y === x));
+      if (clap.ctl) clap.ctl.setSens(cfg.sens);
+    });
+    ['cminus', 'cplus'].forEach((k) => $('#' + k, b).onclick = () => { cfg.comp = Math.round(((cfg.comp || 0) + (k === 'cplus' ? 0.5 : -0.5)) * 10) / 10; save(); showComp(); });
+    showComp(); clapSheetUpd();
+  });
+  sheetClose = () => { clapSheetUpd = null; };
+}
 
 // ----- sync sheet -----
 function openSync(s) {
@@ -504,6 +588,8 @@ document.addEventListener('click', async (e) => {
       if (n === null) {} break;
     }
     case 'sync': openSync(s); break;
+    case 'clap': clap.want && clap.ctl ? clapOff() : clapOn(); break;
+    case 'clap-opts': openClap(); break;
     case 'rec': toggleRec(s); break;
     case 'undo': {
       const m = [...s.markers].sort((a, b) => b.created - a.created)[0]; if (!m) break;
